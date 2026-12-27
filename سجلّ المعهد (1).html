@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>سجلّ المعهد</title>
+<meta name="claude:search" content="تطبيق عربي لإدارة معهد: تسجيل الطلاب وقبض الأقساط ومتابعة المتبقي. البيانات مشفرة بكلمة مرور ومحفوظة في المتصفح، مع نسخ احتياطي.">
+<link href="https://fonts.googleapis.com/css2?family=Reem+Kufi:wght@600&family=Tajawal:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f3f4f8;--card:#fff;--ink:#151b33;--mute:#5d647e;--line:#d9dceb;--gold:#c9a44c;--brand:#14213d;--bad:#a52f3f;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0c1020;--card:#161c33;--ink:#eceefa;--mute:#a1a8c4;--line:#2c3455;--bad:#ff8d9b;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0c1020;--card:#161c33;--ink:#eceefa;--mute:#a1a8c4;--line:#2c3455;--bad:#ff8d9b;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 Tajawal,Tahoma,sans-serif}
+main{max-width:640px;margin:auto;padding:16px}
+h1{font:600 2rem/1.4 "Reem Kufi",Tahoma,sans-serif;background:var(--brand);color:#fff;text-align:center;margin:0 0 14px;padding:26px 14px;border-radius:18px;border-bottom:5px solid var(--gold)}
+h1 small{display:block;font:400 1rem Tajawal,Tahoma,sans-serif;color:#f1e3b8}
+section,details{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:12px 0}
+input,textarea,select,button{font:inherit;width:100%;padding:11px 12px;margin:5px 0;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+button{background:var(--brand);color:#fff;border:1px solid var(--gold);font-weight:700;cursor:pointer}
+button.alt{background:transparent;color:var(--ink)}
+button.bad{background:transparent;color:var(--bad);border-color:var(--bad)}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+nav{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+nav button{padding:8px 2px;background:var(--card);color:var(--ink);border-color:var(--line)}
+nav button.on{background:var(--brand);color:#fff;border-color:var(--gold)}
+.sum{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.sum b{display:block;font-size:1.5rem}
+.row{display:grid;grid-template-columns:2fr 1fr auto;gap:6px}
+.row button{width:auto}
+.sw{display:flex;gap:8px}.sw button{height:40px}.sw button.on{outline:3px solid var(--gold)}
+.m{color:var(--mute);font-size:.9rem}
+#msg{color:var(--bad);min-height:1.6em}
+summary{cursor:pointer;font-weight:700}
+a{color:var(--ink);font-weight:700}
+.void{text-decoration:line-through;color:var(--mute)}
+.qr{background:#fff;padding:12px;border-radius:8px;max-width:220px;margin:8px auto}.qr svg{display:block;width:100%;height:auto}
+</style>
+</head>
+<body><main id="app"></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script>
+const KEY='institute-v1',app=document.getElementById('app');
+let key=null,salt=null,data=null,timer,fails=0;
+const enc=new TextEncoder(),dec=new TextDecoder();
+const b64=a=>{let s='';new Uint8Array(a).forEach(c=>s+=String.fromCharCode(c));return btoa(s)};
+const un=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const $=id=>document.getElementById(id);
+const num=s=>Math.round(Number(String(s).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[,٬\s]/g,'')));
+const fmt=n=>n.toLocaleString('en-US');
+const say=t=>{const m=$('msg');if(m)m.textContent=t};
+const read=()=>{try{return{ok:true,v:localStorage.getItem(KEY)}}catch(e){return{ok:false}}};
+async function derive(pw,s){
+  const base=await crypto.subtle.importKey('raw',enc.encode(pw),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',salt:s,iterations:600000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+async function save(){
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const c=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc.encode(JSON.stringify(data)));
+  const out=JSON.stringify({s:b64(salt),iv:b64(iv),c:b64(c)});
+  try{localStorage.setItem(KEY,out);return true}catch(e){say('تعذّر الحفظ. انسخ نسخة احتياطية الآن.');return false}
+}
+async function open_(text,pw){
+  const o=JSON.parse(text),s=un(o.s),k=await derive(pw,s);
+  const p=await crypto.subtle.decrypt({name:'AES-GCM',iv:un(o.iv)},k,un(o.c));
+  data=JSON.parse(dec.decode(p));key=k;salt=s;
+}
+function lock(){key=salt=data=null;clearTimeout(timer);gate()}
+function idle(){clearTimeout(timer);if(key)timer=setTimeout(lock,300000)}
+['click','input','keydown'].forEach(e=>addEventListener(e,idle));
+addEventListener('storage',()=>{if(key)lock()});
+let dl=null,uid=null,db=null,pub=null,admin=false,tab='st',course='',day='';
+const COLORS=['#14213d','#0b4f42','#5b1a2e','#3b2066','#1c1c1c'];
+const paint=c=>document.documentElement.style.setProperty('--brand',COLORS.includes(c)?c:COLORS[0]);
+function qr(t){
+  if(!t||!window.qrcode)return '';
+  try{qrcode.stringToBytes=qrcode.stringToBytesFuncs['UTF-8'];const q=qrcode(0,'M');q.addData(t);q.make();return '<div class="qr">'+q.createSvgTag({cellSize:4,margin:0,scalable:true})+'</div>'}catch(e){return '<p class="m">نص الدفع طويل جدًا لرمز QR.</p>'}
+}
+const opts=l=>'<option value="">اختر المادة</option>'+l.map((s,i)=>`<option value="${i}">${esc(s.name)}، ${fmt(Number(s.fee)||0)}</option>`).join('');
+const digits=s=>String(s||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g,'').replace(/^00/,'');
+const wa=(to,t,label)=>`<a href="https://wa.me/${digits(to)}?text=${encodeURIComponent(t)}" target="_blank" rel="noopener">${label}</a>`;
+(async()=>{try{dl=await window.claude.use('downloads')}catch(e){}})();
+(async()=>{try{const u=await window.claude.use('user');uid=u&&await u.id()}catch(e){}})();
+const addrSel=(id,l)=>`<select id="${id}"><option value="">اختر العنوان</option>${(l||[]).map(a=>`<option>${esc(a)}</option>`).join('')}</select>`;
+const sched=id=>/^[\w-]{8,64}$/.test(id||'')?`<section><b>جدول الدوام</b><img src="/_blob/${id}" alt="جدول الدوام" style="width:100%;border-radius:8px"></section>`:'';
+function adminBtn(){const b=$('adm');if(!b)return;b.hidden=location.hash!=='#admin';b.onclick=()=>{admin=true;gate()}}
+addEventListener('hashchange',adminBtn);
+function visitor(){
+  const subs=pub.subjects||[];
+  paint(pub.color);
+  app.innerHTML=`<h1>${esc(pub.name||'المعهد')}<small>${esc(pub.slogan||'')}</small></h1>${pub.news?`<section><b>إعلان</b><p>${esc(pub.news)}</p></section>`:''}${sched(pub.img)}<section><p>للتواصل: ${esc(pub.phone||'')}<br>${esc(pub.address||'')}</p><select id="sub">${opts(subs)}</select>
+  <input id="vn" placeholder="اسمك الكامل"><input id="vp" inputmode="tel" placeholder="رقم هاتفك"><p class="m">التسجيل يتطلب تحويل رسم المادة أولًا (بيانات الدفع ورمز QR في الأسفل)، ثم اكتب رقم عملية التحويل.</p>${addrSel('va',pub.addrs)}<input id="vr" placeholder="رقم عملية التحويل"><button id="mk">سجّلني</button><div id="send"></div><textarea id="req" rows="3" readonly hidden></textarea><p id="msg"></p></section>
+  ${pub.pay?`<section><p>الدفع للمعهد:<br>${esc(pub.pay)}</p>${qr(pub.pay)}<p class="m">تأكد من اسم المستلم قبل التحويل، واحتفظ بالإيصال.</p></section>`:''}
+  <button class="alt" id="adm">دخول الإدارة</button>`;
+  $('mk').onclick=async()=>{
+    const s=subs[$('sub').value],n=$('vn').value.trim().slice(0,80),ph=$('vp').value.trim().slice(0,30);
+    const ref=$('vr').value.trim().slice(0,60);
+    if(!pub.pay)return say('التسجيل متوقف حتى يضيف المعهد بيانات الدفع.');
+    if(!s||!n||digits(ph).length<7)return say('اختر المادة واكتب اسمك ورقم هاتفك.');
+    const addr=$('va').value;if((pub.addrs||[]).length&&!addr)return say('اختر العنوان.');
+    if(ref.length<4)return say('حوّل الرسم أولًا ثم اكتب رقم عملية التحويل.');
+    $('mk').disabled=true;
+    const text=`طلب تسجيل\nالاسم: ${n}\nالهاتف: ${ph}\nالمادة: ${s.name}\nالرسم: ${s.fee}\nالعنوان: ${addr}\nرقم التحويل: ${ref}`;
+    let ok=false;try{if(db&&uid){const d=db.doc('requests/'+uid);if((await d.get()).exists){$('mk').disabled=false;return say('لديك طلب قيد المراجعة. تواصل مع المعهد.')}await d.set({name:n,phone:ph,course:s.name,fee:s.fee,ref,addr});ok=true}}catch(e){}
+    $('mk').disabled=false;
+    say(ok?'وصل طلبك إلى المعهد.':'لم يُحفظ الطلب تلقائيًا، أرسله إلى المعهد عبر واتساب.');
+    if(pub.wa)$('send').innerHTML=wa(pub.wa,text,'إرسال الطلب عبر واتساب');
+    const t=$('req');t.hidden=false;t.value=text;
+  };
+  adminBtn();
+}
+(async()=>{try{db=await window.claude.use('db');if(db)db.doc('public/info').onSnapshot(s=>{
+  if(!s.exists)return;pub=s.data();
+  if(!key&&!admin&&!read().v)visitor();
+},()=>{})}catch(e){}})();
+function gate(){
+  const r=read();
+  if(!r.ok){app.innerHTML='<section>المتصفح يمنع التخزين، فلا يمكن استخدام التطبيق هنا.</section>';return}
+  const fresh=!r.v;
+  app.innerHTML=`<h1>سجلّ المعهد</h1><section>
+  <p>${fresh?'أنشئ كلمة مرور (8 أحرف على الأقل). إذا نسيتها لا يمكن استرجاع البيانات.':'أدخل كلمة المرور لفتح السجل.'}</p>
+  <input id="pw" type="password" placeholder="كلمة المرور">
+  ${fresh?'<input id="pw2" type="password" placeholder="أعد كتابتها">':''}
+  <button id="go">${fresh?'إنشاء السجل':'فتح السجل'}</button></section>
+  <details><summary>استرجاع نسخة احتياطية</summary><p class="m">الصق النسخة، واكتب كلمة مرورها في الأعلى. ستحل محل البيانات الحالية.</p><textarea id="bk" rows="3"></textarea><button class="alt" id="res">استرجاع النسخة</button></details><p id="msg"></p>${pub?'<button class="alt" id="vis">صفحة الزوار</button>':''}`;
+  if(pub)$('vis').onclick=()=>{admin=false;visitor()};
+  const go=async()=>{
+    const pw=$('pw').value;$('go').disabled=true;
+    try{
+      if(fresh){
+        if(pw.length<8||pw!==$('pw2').value)throw 'كلمتا المرور غير متطابقتين أو أقصر من 8 أحرف.';
+        salt=crypto.getRandomValues(new Uint8Array(16));key=await derive(pw,salt);data={students:[],receipt:0};
+        if(!await save()){key=data=null;throw 'تعذّر الحفظ في هذا المتصفح.'}
+      }else{
+        await new Promise(f=>setTimeout(f,fails*1000));
+        await open_(r.v,pw);fails=0;
+      }
+      home();idle();
+    }catch(e){if(!fresh)fails++;say(typeof e==='string'?e:'كلمة المرور خاطئة أو البيانات تالفة.');$('go').disabled=false}
+  };
+  $('go').onclick=go;$('pw').onkeydown=e=>{if(e.key==='Enter')go()};
+  let armed=false;
+  $('res').onclick=async()=>{
+    try{
+      const t=$('bk').value.trim();await open_(t,$('pw').value);
+      if(!fresh&&!armed){armed=true;key=data=null;say('اضغط الاسترجاع مرة ثانية لتأكيد استبدال البيانات.');return}
+      localStorage.setItem(KEY,t);home();idle();
+    }catch(e){key=data=null;say('النسخة أو كلمة المرور غير صحيحة.')}
+  };
+}
+const paid=s=>s.pays.reduce((a,p)=>a+(p.void?0:p.amt),0);
+function twice(btn,fn){let a=false;btn.onclick=()=>{if(a)return fn();a=true;btn.textContent='اضغط مرة ثانية للتأكيد'}}
+function home(){
+  const all=data.students,got=all.reduce((a,s)=>a+paid(s),0),due=all.reduce((a,s)=>a+s.fee-paid(s),0);
+  const P=data.pub=data.pub||{subjects:[]};paint(P.color);
+  const T={st:'الطلاب',att:'الحضور',sub:'المواد',site:'الموقع',bk:'الأمان'};
+  app.innerHTML=`<h1>${esc(P.name||'سجلّ المعهد')}<small>${esc(P.slogan||'لوحة الإدارة')}</small></h1>
+  <nav>${Object.entries(T).map(([k,v])=>`<button data-t="${k}" class="${k===tab?'on':''}">${v}</button>`).join('')}</nav><p id="msg"></p><div id="pane"></div>
+  <button class="alt" id="lk">قفل السجل</button>`;
+  app.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;home()});$('lk').onclick=lock;
+  const box=$('pane');
+  const publish=async()=>{
+    if(!await save())return;let m='حُفظ على هذا الجهاز، لكن تعذّر نشره للزوار.';
+    try{if(db){await db.doc('public/info').set(P);pub=P;m='تم الحفظ والنشر للزوار.'}}catch(e){}
+    home();say(m);
+  };
+  if(tab==='st'){
+    box.innerHTML=`<div id="reqs"></div><section class="sum"><div>الطلاب<b>${all.length}</b></div><div>المقبوض<b>${fmt(got)}</b></div><div>المتبقي<b>${fmt(due)}</b></div></section>
+    <details><summary>تسجيل طالب جديد</summary><input id="n" placeholder="اسم الطالب"><input id="ph" inputmode="tel" placeholder="رقم الهاتف"><select id="cr">${opts(P.subjects)}</select><input id="fee" inputmode="numeric" placeholder="الرسم">${addrSel('ad',P.addrs)}<button id="add">تسجيل الطالب</button></details>
+    ${P.pay?`<details><summary>رمز QR لاستلام الأموال</summary>${qr(P.pay)}</details>`:''}
+    <div id="stats"></div><label><input type="checkbox" id="owe" style="width:auto"> غير المسدِّدين فقط</label><input id="q" placeholder="ابحث بالاسم أو الهاتف أو المادة"><div id="list"></div>`;
+    $('cr').onchange=()=>{const s=P.subjects[$('cr').value];if(s)$('fee').value=s.fee};
+    $('add').onclick=async()=>{
+      const name=$('n').value.trim(),fee=num($('fee').value),s=P.subjects[$('cr').value];
+      if((P.addrs||[]).length&&!$('ad').value)return say('اختر العنوان.');
+      if(!name||!s||!(fee>0))return say('اكتب الاسم واختر المادة. أضف المواد أولًا من تبويب «المواد».');
+      all.unshift({id:Date.now(),name,phone:$('ph').value.trim(),course:s.name,fee,addr:$('ad').value,pays:[]});
+      if(await save())home();
+    };
+    $('q').oninput=$('owe').onchange=()=>list();list();
+    const by={};all.forEach(s=>{const c=by[s.course]=by[s.course]||{n:0,g:0};c.n++;c.g+=paid(s)});
+    if(all.length)$('stats').innerHTML='<details><summary>إحصاءات المواد</summary>'+Object.entries(by).map(([k,c])=>`<p>${esc(k)}: ${c.n} طالب، المقبوض ${fmt(c.g)}</p>`).join('')+'</details>';
+    (async()=>{try{
+      if(!db)return;const snap=await db.collection('requests').get(),el=$('reqs');if(!el)return;
+      snap.docs.forEach(doc=>{
+        const x=doc.data(),fee=Number(x.fee),c=document.createElement('section');
+        c.innerHTML=`<b>طلب جديد: ${esc(x.name)}</b><p>${esc(x.phone)}<br>${esc(x.course)}، ${esc(x.fee)}<br>العنوان: ${esc(x.addr||'غير مذكور')}<br>رقم التحويل: ${esc(x.ref||'غير مذكور')}</p><button>وصل المال، قبول وتسجيل</button><button class="bad">رفض الطلب</button>`;
+        const [ok,no]=c.querySelectorAll('button'),drop=()=>db.doc('requests/'+doc.id).delete();
+        ok.onclick=async()=>{
+          const s=P.subjects.find(s=>s.name===x.course);
+          if(!s||s.fee!==fee)return say('المادة أو الرسم لا يطابقان قائمة المواد. ارفض الطلب وسجّله يدويًا.');
+          const ref=String(x.ref||'');
+          if(!ref)return say('لا يوجد رقم تحويل في هذا الطلب.');
+          if(all.some(a=>a.pays.some(p=>!p.void&&p.ref===ref)))return say('رقم التحويل هذا مستخدم في وصل سابق.');
+          ok.disabled=true;all.unshift({id:Date.now(),name:String(x.name),phone:String(x.phone),course:s.name,fee,addr:String(x.addr||''),pays:[{no:++data.receipt,amt:fee,ref,date:new Date().toLocaleDateString('en-GB')}]});
+          if(await save()){const id=all[0].id;try{await drop()}catch(e){}home();list(id);say('تم القبول وفُتح سجل الطالب.')}
+        };
+        twice(no,async()=>{try{await drop();c.remove()}catch(e){say('تعذّر حذف الطلب.')}});
+        el.append(c);
+      });
+    }catch(e){say('تعذّر جلب طلبات التسجيل.')}})();
+  }else if(tab==='att'){
+    const names=[...new Set([...P.subjects.map(s=>s.name),...all.map(s=>s.course)])];
+    box.innerHTML=`<section><select id="ac">${names.map(n=>`<option>${esc(n)}</option>`).join('')}</select><input type="date" id="dt"></section><div id="sheet"></div>`;
+    if(names.includes(course))$('ac').value=course;
+    $('dt').value=day||new Date().toLocaleDateString('en-CA');
+    const draw=()=>{
+      course=$('ac').value;day=$('dt').value;if(!day)return;
+      const k=day.split('-').reverse().join('/'),list_=all.filter(s=>s.course===course),el=$('sheet');
+      const dates=[...new Set(list_.flatMap(s=>Object.keys(s.att||{})))].sort((a,b)=>a.split('/').reverse().join('').localeCompare(b.split('/').reverse().join('')));
+      el.innerHTML=`<p>${list_.length} طالب في هذه الدورة</p>`;
+      list_.forEach(s=>{
+        const att=s.att=s.att||{},v=Object.values(att),c=document.createElement('section');
+        c.innerHTML=`<b>${esc(s.name)}</b><p class="m">حضور ${v.filter(Boolean).length}، غياب ${v.filter(a=>!a).length}. يوم ${k}: ${k in att?(att[k]?'حاضر':'غائب'):'لم يُسجَّل'}</p><button>حاضر</button><button class="alt">غائب</button>`;
+        c.querySelectorAll('button').forEach((b,i)=>b.onclick=async()=>{att[k]=i===0;if(await save())draw()});
+        el.append(c);
+      });
+      if(dates.length)el.insertAdjacentHTML('beforeend','<details><summary>سجل الأيام</summary>'+dates.map(d=>{const who=y=>list_.filter(s=>(s.att||{})[d]===y).map(s=>esc(s.name)).join('، ')||'لا أحد';return `<p><b>${d}</b><br>الحضور: ${who(true)}<br>الغياب: ${who(false)}</p>`}).join('')+'</details>');
+    };
+    $('ac').onchange=$('dt').onchange=draw;draw();
+  }else if(tab==='sub'){
+    box.innerHTML='<section><div id="rows"></div><button class="alt" id="more">إضافة مادة</button><button id="ss">حفظ المواد</button></section>';
+    const row=(s={name:'',fee:''})=>{
+      const d=document.createElement('div');d.className='row';
+      d.innerHTML='<input placeholder="اسم المادة"><input inputmode="numeric" placeholder="الرسم"><button class="bad">حذف</button>';
+      const i=d.querySelectorAll('input');i[0].value=s.name;i[1].value=s.fee;
+      d.querySelector('button').onclick=()=>d.remove();$('rows').append(d);
+    };
+    P.subjects.forEach(row);if(!P.subjects.length)row();
+    $('more').onclick=()=>row();
+    $('ss').onclick=()=>{
+      const l=[...$('rows').children].map(d=>{const i=d.querySelectorAll('input');return{name:i[0].value.trim(),fee:num(i[1].value)}}).filter(s=>s.name||s.fee);
+      if(l.some(s=>!s.name||!(s.fee>0)))return say('لكل مادة اسم ورسم أكبر من صفر.');
+      P.subjects=l;publish();
+    };
+  }else if(tab==='site'){
+    const F={name:'اسم المعهد',slogan:'العبارة تحت الاسم',news:'إعلان للزوار',phone:'هاتف المعهد',address:'العنوان',pay:'رقم المحفظة أو رابط الدفع (لرمز QR)',wa:'رقم واتساب لاستقبال الطلبات (مع رمز الدولة)'};
+    let color=P.color||COLORS[0];
+    box.innerHTML=`<section><p class="m">كل ما تكتبه هنا يظهر للزوار.</p>${Object.entries(F).map(([k,v])=>`<label>${v}<input id="f_${k}"></label>`).join('')}
+    <p>عناوين التسجيل الثلاثة</p>${[0,1,2].map(i=>`<input id="a${i}" placeholder="العنوان ${i+1}">`).join('')}<p>صورة جدول الدوام</p><input type="file" id="img" accept="image/png,image/jpeg,image/webp">${sched(P.img)}<p>لون الموقع</p><div class="sw">${COLORS.map(c=>`<button aria-label="لون" data-c="${c}" style="background:${c}" class="${c===color?'on':''}"></button>`).join('')}</div><button id="sv">حفظ التعديلات</button></section>`;
+    Object.keys(F).forEach(k=>$('f_'+k).value=P[k]||'');
+    [0,1,2].forEach(i=>$('a'+i).value=(P.addrs||[])[i]||'');
+    box.querySelectorAll('.sw button').forEach(b=>b.onclick=()=>{color=b.dataset.c;paint(color);box.querySelectorAll('.sw button').forEach(x=>x.classList.toggle('on',x===b))});
+    $('sv').onclick=()=>{Object.keys(F).forEach(k=>P[k]=$('f_'+k).value.trim());P.addrs=[0,1,2].map(i=>$('a'+i).value.trim()).filter(Boolean);P.color=color;
+      const f=$('img').files[0];
+      if(!f)return publish();
+      $('sv').disabled=true;say('جارٍ رفع الصورة…');
+      (async()=>{try{const as=await window.claude.use('assets');P.img=(await as.upload(f)).id;await publish()}catch(e){$('sv').disabled=false;say('تعذّر رفع الصورة. جرّب صورة PNG أو JPG أصغر.')}})();
+    };
+  }else{
+    box.innerHTML='<section><button id="csv">تنزيل ملف الطلاب والفواتير</button><p class="m">هذا الملف غير مشفّر، فاحفظه في مكان آمن.</p></section><section><button class="alt" id="ex">إظهار النسخة الاحتياطية المشفرة</button><textarea id="out" rows="4" readonly></textarea><p class="m">انسخ النص كاملًا واحفظه خارج هذا الجهاز.</p></section>';
+    $('csv').onclick=async()=>{
+      const cell=v=>{let t=String(v);if(/^[=+\-@\t\r]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"'};
+      const rows=[['الاسم','الهاتف','المادة','الرسم','المدفوع الكلي','المتبقي','رقم الفاتورة','المبلغ','التاريخ','رقم التحويل','العنوان']];
+      all.forEach(s=>{const base=[s.name,s.phone,s.course,s.fee,paid(s),s.fee-paid(s)],v=s.pays.filter(p=>!p.void);
+        if(!v.length)rows.push([...base,'','','','',s.addr||'']);v.forEach(p=>rows.push([...base,p.no,p.amt,p.date,p.ref||'',s.addr||'']))});
+      try{if(!dl)throw 0;await dl.save({filename:'students.csv',data:'\ufeff'+rows.map(x=>x.map(cell).join(',')).join('\r\n')});say('تم تجهيز الملف.')}catch(e){say('لم يتم تنزيل الملف.')}
+    };
+    $('ex').onclick=()=>{$('out').value=read().v;$('out').select()};
+  }
+}
+function list(openId){
+  const q=$('q').value.trim(),box=$('list');box.innerHTML='';
+  data.students.filter(s=>(s.name+' '+s.phone+' '+s.course).includes(q)&&(!$('owe').checked||s.fee>paid(s))).forEach(s=>{
+    const d=document.createElement('details'),rest=s.fee-paid(s);d.open=openId===s.id;
+    d.innerHTML=`<summary>${esc(s.name)}، ${rest?'متبقٍ '+fmt(rest):'مسدَّد'}</summary>
+    <p class="m">${esc(s.course)}<br>${esc(s.phone)}<br>الرسم: ${fmt(s.fee)}</p>
+    ${rest?'<input inputmode="numeric" placeholder="المبلغ المقبوض"><button class="pay">تسجيل الدفعة</button>':''}<div class="ps"></div>`;
+    s.pays.forEach(p=>{
+      const r=document.createElement('p');r.innerHTML=`<span class="${p.void?'void':''}">وصل ${p.no}: ${fmt(p.amt)} بتاريخ ${p.date}</span>${p.void?' (ملغى)':''}`;
+      if(!p.void){const b=document.createElement('button');b.className='bad';b.textContent='إلغاء الوصل';twice(b,async()=>{p.void=true;if(await save()){home();list(s.id)}});r.append(b)}
+      if(!p.void){const w=document.createElement('p');w.innerHTML=wa(s.phone,`فاتورة دفع رقم ${p.no}\n${data.pub.name||'المعهد'}\nالطالب: ${s.name}\nالمادة: ${s.course}\nالمبلغ: ${p.amt}\nالتاريخ: ${p.date}`,'إرسال الفاتورة عبر واتساب');d.querySelector('.ps').append(r,w)}else d.querySelector('.ps').append(r);
+    });
+    const pay=d.querySelector('.pay');
+    if(pay)pay.onclick=async()=>{
+      const amt=num(d.querySelector('input').value);
+      if(!(amt>0&&amt<=rest))return say('المبلغ يجب أن يكون بين 1 و '+fmt(rest));
+      pay.disabled=true;s.pays.push({no:++data.receipt,amt,date:new Date().toLocaleDateString('en-GB')});
+      if(await save()){home();list(s.id)}
+    };
+    const x=document.createElement('div'),att=s.att=s.att||{},gr=s.grades=s.grades||[],today=new Date().toLocaleDateString('en-GB'),v=Object.values(att);
+    x.innerHTML=`<p><b>سجل الطالب</b><br>رقم الطالب: ${String(s.id).slice(-6)}<br>العنوان: ${esc(s.addr||'')}<br>تاريخ التسجيل: ${new Date(s.id).toLocaleDateString('en-GB')}<br>المدفوع: ${fmt(paid(s))}<br>الحضور: ${v.filter(Boolean).length}، الغياب: ${v.filter(a=>!a).length}<br>اليوم: ${today in att?(att[today]?'حاضر':'غائب'):'لم يُسجَّل'}</p>
+    <button class="alt">حاضر اليوم</button><button class="alt">غائب اليوم</button>
+    ${gr.map(g=>`<p>${esc(g.t)}: ${esc(g.v)}</p>`).join('')}<input placeholder="اسم الاختبار"><input placeholder="العلامة"><button class="alt">إضافة علامة</button>
+    <textarea rows="3" placeholder="ملاحظات">${esc(s.note||'')}</textarea><button>حفظ الملاحظات</button>
+    ${wa(s.phone,`كشف الطالب ${s.name}\nالمادة: ${s.course}\nالمدفوع: ${paid(s)}\nالمتبقي: ${s.fee-paid(s)}\nالحضور: ${v.filter(Boolean).length}\nالغياب: ${v.filter(a=>!a).length}${gr.map(g=>'\n'+g.t+': '+g.v).join('')}`,'إرسال كشف الطالب عبر واتساب')}`;
+    const [yes,nope,addG,saveN]=x.querySelectorAll('button'),inp=x.querySelectorAll('input');
+    const keep=async()=>{if(await save()){home();list(s.id)}};
+    yes.onclick=()=>{att[today]=true;keep()};nope.onclick=()=>{att[today]=false;keep()};
+    addG.onclick=()=>{const t=inp[0].value.trim(),g=inp[1].value.trim();if(!t||!g)return say('اكتب اسم الاختبار والعلامة.');gr.push({t,v:g});keep()};
+    saveN.onclick=()=>{s.note=x.querySelector('textarea').value;keep()};
+    d.append(x);box.append(d);
+  });
+  if(!box.children.length)box.innerHTML='<p class="m">لا يوجد طلاب للعرض.</p>';
+}
+if(read().v||!read().ok)gate();else{
+  app.innerHTML='<h1>التسجيل في المعهد</h1><section id="wait">جارٍ تحميل صفحة التسجيل…</section><button class="alt" id="adm">دخول الإدارة</button>';
+  adminBtn();
+  setTimeout(()=>{const w=$('wait');if(w&&!pub)w.textContent='صفحة التسجيل غير متاحة الآن. تأكد من تسجيل الدخول إلى حسابك، أو تواصل مع المعهد.'},10000);
+}
+</script>
+</body>
+</html>
