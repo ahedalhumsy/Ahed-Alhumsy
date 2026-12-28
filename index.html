@@ -162,10 +162,21 @@ function home(){
   app.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;home()});$('lk').onclick=lock;
   const box=$('pane');
   const publish=async()=>{
-    if(!await save())return;let m='حُفظ على هذا الجهاز. صفحة الزوار المنشورة لا تتغير تلقائيًا.';
+    if(!await save())return;let m='حُفظ على هذا الجهاز. ليراه الزوار: نزّل صفحة الزوار المحدّثة وارفعها.';
     try{if(db){await db.doc('public/info').set(P);pub=P;m='تم الحفظ والنشر للزوار.'}}catch(e){}
     home();say(m);
   };
+  if(tab==='sub'||tab==='site')setTimeout(()=>{
+    const b=document.createElement('button');b.textContent='تنزيل صفحة الزوار المحدّثة';
+    b.onclick=async()=>{try{
+      const src=await (await fetch(location.pathname,{cache:'no-store'})).text();
+      const json=JSON.stringify(data.pub).replace(/</g,'\\u003c');
+      if(!/^const BASE=.*;$/m.test(src))throw 0;
+      const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([src.replace(/^const BASE=.*;$/m,()=>'const BASE='+json+';')],{type:'text/html'}));l.download='index.html';l.click();
+      say('تم التنزيل. ارفع الملف إلى GitHub ليراه الزوار.');
+    }catch(e){say('تعذّر تجهيز الملف. تأكد من الإنترنت.')}};
+    $('pane').append(b);
+  });
   if(tab==='st'){
     box.innerHTML=`<div id="reqs"></div><section class="sum"><div>الطلاب<b>${all.length}</b></div><div>المقبوض<b>${fmt(got)}</b></div><div>المتبقي<b>${fmt(due)}</b></div></section>
     <details><summary>تسجيل طالب جديد</summary><input id="n" placeholder="اسم الطالب"><input id="ph" inputmode="tel" placeholder="رقم الهاتف"><select id="cr">${opts(P.subjects)}</select><input id="fee" inputmode="numeric" placeholder="الرسم">${addrSel('ad',P.addrs)}<button id="add">تسجيل الطالب</button></details>
