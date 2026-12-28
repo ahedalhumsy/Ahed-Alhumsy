@@ -104,8 +104,9 @@ function visitor(){
     let ok=false;try{if(db&&uid){const d=db.doc('requests/'+uid);if((await d.get()).exists){$('mk').disabled=false;return say('لديك طلب قيد المراجعة. تواصل مع المعهد.')}await d.set({name:n,phone:ph,course:s.name,fee:s.fee,ref,addr});ok=true}}catch(e){}
     $('mk').disabled=false;
     say(ok?'وصل طلبك إلى المعهد.':'اضغط الرابط أدناه ثم «إرسال» ليصل طلبك إلى المعهد.');
-    if(pub.wa)$('send').innerHTML=wa(pub.wa,text,'إرسال الطلب عبر واتساب');
+    if(!ok&&pub.wa)$('send').innerHTML=wa(pub.wa,text,'إرسال الطلب عبر واتساب');
     const t=$('req');t.hidden=false;t.value=text;
+    if(!ok&&pub.wa)location.href='https://wa.me/'+digits(pub.wa)+'?text='+encodeURIComponent(text);
   };
   adminBtn();
   if($('cp'))$('cp').onclick=async()=>{try{await navigator.clipboard.writeText(pub.pay);$('cp').textContent='تم النسخ'}catch(e){$('cp').textContent='انسخ الرقم يدويًا'}};
@@ -255,7 +256,8 @@ function home(){
       publish();
     };
   }else{
-    box.innerHTML='<section><button id="csv">تنزيل ملف الطلاب والفواتير</button><p class="m">هذا الملف غير مشفّر، فاحفظه في مكان آمن.</p></section><section><button class="alt" id="ex">إظهار النسخة الاحتياطية المشفرة</button><textarea id="out" rows="4" readonly></textarea><p class="m">انسخ النص كاملًا واحفظه خارج هذا الجهاز.</p></section>';
+    box.innerHTML='<section><p>مفتاح صندوق الطلبات</p><input id="ak" type="password"><button id="aks">حفظ المفتاح</button></section><section><button id="csv">تنزيل ملف الطلاب والفواتير</button><p class="m">هذا الملف غير مشفّر، فاحفظه في مكان آمن.</p></section><section><button class="alt" id="ex">إظهار النسخة الاحتياطية المشفرة</button><textarea id="out" rows="4" readonly></textarea><p class="m">انسخ النص كاملًا واحفظه خارج هذا الجهاز.</p></section>';
+    $('ak').value=data.apiKey||'';$('aks').onclick=async()=>{data.apiKey=$('ak').value.trim();if(await save())say('تم حفظ المفتاح.')};
     $('csv').onclick=async()=>{
       const cell=v=>{let t=String(v);if(/^[=+\-@\t\r]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"'};
       const rows=[['الاسم','الهاتف','المادة','الرسم','المدفوع الكلي','المتبقي','رقم الفاتورة','المبلغ','التاريخ','رقم التحويل','العنوان']];
@@ -300,8 +302,18 @@ function list(openId){
   });
   if(!box.children.length)box.innerHTML='<p class="m">لا يوجد طلاب للعرض.</p>';
 }
+const API='';
+async function api(o){const res=await fetch(API,{method:'POST',body:JSON.stringify(o)}),j=await res.json();if(!j.ok)throw new Error('api');return j}
+const secret=()=>({key:(data&&data.apiKey)||''});
+if(API){uid='v';db={
+  collection:()=>({get:async()=>({docs:(await api({action:'list',...secret()})).list.map(x=>({id:x.id,data:()=>x}))})}),
+  doc:p=>({get:async()=>({exists:false}),
+    set:async v=>{if(!p.startsWith('requests/'))throw new Error('local');await api({action:'add',...v})},
+    delete:async()=>api({action:'done',id:p.split('/')[1],...secret()})})
+}}
 pub=BASE;
-if(read().v||location.hash==='#admin'){admin=true;gate()}else visitor();
+if(location.hash==='#admin'){admin=true;gate()}else visitor();
+addEventListener('hashchange',()=>{if(!key&&location.hash==='#admin'){admin=true;gate()}});
 </script>
 </body>
 </html>
