@@ -85,10 +85,22 @@ const addrSel=(id,l)=>`<select id="${id}"><option value="">اختر العنوا
 const sched=()=>`<section class="sch"><b>جدول الدوام</b><img src="schedule.jpg" alt="جدول الدوام" style="width:100%;border-radius:8px" onerror="this.parentNode.remove()"></section>`;
 function adminBtn(){const b=$('adm');if(!b)return;b.hidden=location.hash!=='#admin';b.onclick=()=>{admin=true;gate()}}
 addEventListener('hashchange',adminBtn);
+const rlink=(s,p)=>location.origin+location.pathname+'#r='+btoa(unescape(encodeURIComponent(JSON.stringify([p.no,s.name,s.course,p.amt,p.date,s.fee-paid(s),s.addr||''])))).replace(/\+/g,'-').replace(/\//g,'_');
+function receipt(){
+  try{
+    if(location.hash.startsWith('#r=')){const c=location.hash.slice(3);decode(c);localStorage.setItem('receipt',c)}
+  }catch(e){}
+  try{
+    const c=location.hash.startsWith('#r=')?location.hash.slice(3):localStorage.getItem('receipt');if(!c)return '';
+    const [no,name,course,amt,date,rest,addr]=decode(c);
+    return `<section style="border:2px solid var(--gold)"><b>وصل استلام رقم ${esc(no)}</b><p>الطالب: ${esc(name)}<br>المادة: ${esc(course)}<br>المبلغ المستلم: ${esc(amt)}<br>المتبقي: ${esc(rest)}<br>التاريخ: ${esc(date)}<br>${esc(addr)}</p><p class="m">تم قبول تسجيلك. احتفظ بصورة عن هذا الوصل.</p></section>`;
+  }catch(e){return ''}
+}
+const decode=c=>JSON.parse(decodeURIComponent(escape(atob(c.replace(/-/g,'+').replace(/_/g,'/')))));
 function visitor(){
   const subs=pub.subjects||[];
   paint(pub.color);
-  app.innerHTML=`<h1>${esc(pub.name||'المعهد')}<small>${esc(pub.slogan||'')}</small></h1>${pub.news?`<section><b>إعلان</b><p>${esc(pub.news)}</p></section>`:''}${sched(pub.img)}<section><b>كيف تسجّل</b><p>1. حوّل رسم المادة.<br>2. املأ الطلب واكتب رقم التحويل.<br>3. أرسل رسالة واتساب الجاهزة.</p><p><a href="tel:${digits(pub.phone)}">اتصل بالمعهد</a></p><p>${wa(pub.wa,'مرحبًا، لدي استفسار عن الدورات','اسأل عبر واتساب')}</p></section><section><p>للتواصل: ${esc(pub.phone||'')}<br>${esc(pub.address||'')}</p><select id="sub">${opts(subs)}</select>
+  app.innerHTML=`<h1>${esc(pub.name||'المعهد')}<small>${esc(pub.slogan||'')}</small></h1>${pub.news?`<section><b>إعلان</b><p>${esc(pub.news)}</p></section>`:''}${receipt()}${sched(pub.img)}<section><b>كيف تسجّل</b><p>1. حوّل رسم المادة.<br>2. املأ الطلب واكتب رقم التحويل.<br>3. أرسل رسالة واتساب الجاهزة.</p><p><a href="tel:${digits(pub.phone)}">اتصل بالمعهد</a></p><p>${wa(pub.wa,'مرحبًا، لدي استفسار عن الدورات','اسأل عبر واتساب')}</p></section><section><p>للتواصل: ${esc(pub.phone||'')}<br>${esc(pub.address||'')}</p><select id="sub">${opts(subs)}</select>
   <input id="vn" placeholder="اسمك الكامل"><input id="vp" inputmode="tel" placeholder="رقم هاتفك"><p class="m">التسجيل يتطلب تحويل رسم المادة أولًا (بيانات الدفع ورمز QR في الأسفل)، ثم اكتب رقم عملية التحويل.</p>${addrSel('va',pub.addrs)}<input id="vr" placeholder="رقم عملية التحويل"><button id="mk">سجّلني</button><div id="send"></div><textarea id="req" rows="3" readonly hidden></textarea><p id="msg"></p></section>
   ${pub.pay?`<section><p>الدفع للمعهد:<br>${esc(pub.pay)}</p>${qr(pub.pay)}<button id="cp" class="alt">نسخ رقم الدفع</button><p class="m">تأكد من اسم المستلم قبل التحويل، واحتفظ بالإيصال.</p></section>`:''}
   <button class="alt" id="adm">دخول الإدارة</button>`;
@@ -156,7 +168,7 @@ function home(){
   const all=data.students,got=all.reduce((a,s)=>a+paid(s),0),due=all.reduce((a,s)=>a+s.fee-paid(s),0);
   const P=data.pub=data.pub||JSON.parse(JSON.stringify(BASE));paint(P.color);
   const T={st:'الطلاب',att:'الحضور',sub:'المواد',site:'الموقع',bk:'الأمان'};
-  app.innerHTML=`<h1>${esc(P.name||'سجلّ المعهد')}<small>${esc(P.slogan||'لوحة الإدارة')}</small></h1>
+  app.innerHTML=`<h1>${esc(P.name||'سجلّ المعهد')}<small>${esc(P.slogan||'لوحة الإدارة')}<br>الإصدار 5</small></h1>
   <nav>${Object.entries(T).map(([k,v])=>`<button data-t="${k}" class="${k===tab?'on':''}">${v}</button>`).join('')}</nav><p id="msg"></p><div id="pane"></div>
   <button class="alt" id="lk">قفل السجل</button>`;
   app.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;home()});$('lk').onclick=lock;
@@ -181,7 +193,7 @@ function home(){
     box.innerHTML=`<div id="reqs"></div><section class="sum"><div>الطلاب<b>${all.length}</b></div><div>المقبوض<b>${fmt(got)}</b></div><div>المتبقي<b>${fmt(due)}</b></div></section>
     <details><summary>تسجيل طالب جديد</summary><input id="n" placeholder="اسم الطالب"><input id="ph" inputmode="tel" placeholder="رقم الهاتف"><select id="cr">${opts(P.subjects)}</select><input id="fee" inputmode="numeric" placeholder="الرسم">${addrSel('ad',P.addrs)}<button id="add">تسجيل الطالب</button></details>
     ${P.pay?`<details><summary>رمز QR لاستلام الأموال</summary>${qr(P.pay)}</details>`:''}
-    <details><summary>تسجيل من رسالة واتساب</summary><textarea id="wm" rows="7" placeholder="الصق رسالة طلب التسجيل هنا"></textarea><button id="wi">وصل المال، سجّل الطالب</button></details><div id="stats"></div><label><input type="checkbox" id="owe" style="width:auto"> غير المسدِّدين فقط</label><input id="q" placeholder="ابحث بالاسم أو الهاتف أو المادة"><div id="list"></div>`;
+    <details><summary>تسجيل من رسالة واتساب</summary><textarea id="wm" rows="7" placeholder="الصق رسالة طلب التسجيل هنا"></textarea><button id="wi">وصل المال، سجّل الطالب</button></details><div id="today"></div><div id="stats"></div><label><input type="checkbox" id="owe" style="width:auto"> غير المسدِّدين فقط</label><input id="q" placeholder="ابحث بالاسم أو الهاتف أو المادة"><div id="list"></div>`;
     $('cr').onchange=()=>{const s=P.subjects[$('cr').value];if(s)$('fee').value=s.fee};
     $('add').onclick=async()=>{
       const name=$('n').value.trim(),fee=num($('fee').value),s=P.subjects[$('cr').value];
@@ -200,6 +212,8 @@ function home(){
       if(await save()){home();list(id)}
     };
     $('q').oninput=$('owe').onchange=()=>list();list();
+    const td=new Date().toLocaleDateString('en-GB'),tp=all.flatMap(s=>s.pays.filter(p=>!p.void&&p.date===td).map(p=>({s,p})));
+    $('today').innerHTML=`<details><summary>صندوق اليوم: ${fmt(tp.reduce((a,x)=>a+x.p.amt,0))}</summary>${tp.map(x=>`<p>وصل ${x.p.no}: ${esc(x.s.name)}، ${fmt(x.p.amt)}</p>`).join('')||'<p class="m">لا توجد دفعات اليوم.</p>'}</details>`;
     const by={};all.forEach(s=>{const c=by[s.course]=by[s.course]||{n:0,g:0};c.n++;c.g+=paid(s)});
     if(all.length)$('stats').innerHTML='<details><summary>إحصاءات المواد</summary>'+Object.entries(by).map(([k,c])=>`<p>${esc(k)}: ${c.n} طالب، المقبوض ${fmt(c.g)}</p>`).join('')+'</details>';
     (async()=>{try{
@@ -289,7 +303,7 @@ function list(openId){
     s.pays.forEach(p=>{
       const r=document.createElement('p');r.innerHTML=`<span class="${p.void?'void':''}">وصل ${p.no}: ${fmt(p.amt)} بتاريخ ${p.date}</span>${p.void?' (ملغى)':''}`;
       if(!p.void){const b=document.createElement('button');b.className='bad';b.textContent='إلغاء الوصل';twice(b,async()=>{p.void=true;if(await save()){home();list(s.id)}});r.append(b)}
-      if(!p.void){const w=document.createElement('p');w.innerHTML=wa(s.phone,`فاتورة دفع رقم ${p.no}\n${data.pub.name||'المعهد'}\nالطالب: ${s.name}\nالمادة: ${s.course}\nالمبلغ: ${p.amt}\nالتاريخ: ${p.date}`,'إرسال الفاتورة عبر واتساب');d.querySelector('.ps').append(r,w)}else d.querySelector('.ps').append(r);
+      if(!p.void){const w=document.createElement('p');w.innerHTML=wa(s.phone,`فاتورة دفع رقم ${p.no}\n${data.pub.name||'المعهد'}\nالطالب: ${s.name}\nالمادة: ${s.course}\nالمبلغ: ${p.amt}\nالتاريخ: ${p.date}\nوصل الاستلام: ${rlink(s,p)}`,'إرسال وصل الاستلام للطالب');d.querySelector('.ps').append(r,w)}else d.querySelector('.ps').append(r);
     });
     const pay=d.querySelector('.pay');
     if(pay)pay.onclick=async()=>{
@@ -310,11 +324,12 @@ function list(openId){
     addG.onclick=()=>{const t=inp[0].value.trim(),g=inp[1].value.trim();if(!t||!g)return say('اكتب اسم الاختبار والعلامة.');gr.push({t,v:g});keep()};
     saveN.onclick=()=>{s.note=x.querySelector('textarea').value;keep()};
     const ed=document.createElement('details');
-    ed.innerHTML='<summary>تعديل أو حذف الطالب</summary><input><input inputmode="tel"><button>حفظ التعديل</button><button class="bad">حذف الطالب نهائيًا</button><p class="m">الحذف يمسح دفعاته وحضوره أيضًا.</p>';
-    const f=ed.querySelectorAll('input'),[sv,del]=ed.querySelectorAll('button');f[0].value=s.name;f[1].value=s.phone;
+    ed.innerHTML='<summary>تعديل بيانات الطالب</summary><input><input inputmode="tel"><button>حفظ التعديل</button>';
+    const f=ed.querySelectorAll('input'),[sv]=ed.querySelectorAll('button');f[0].value=s.name;f[1].value=s.phone;
     sv.onclick=()=>{if(!f[0].value.trim())return say('اكتب اسم الطالب.');s.name=f[0].value.trim();s.phone=f[1].value.trim();keep()};
-    twice(del,async()=>{data.students=data.students.filter(a=>a!==s);if(await save()){home();say('تم حذف الطالب.')}});
-    d.append(x);d.querySelector('summary').after(ed);box.append(d);
+    const rm=document.createElement('button');rm.className='bad';rm.textContent='🗑 حذف الطالب';
+    twice(rm,async()=>{data.students=data.students.filter(a=>a!==s);if(await save()){home();say('تم حذف الطالب.')}});
+    d.append(x);d.querySelector('summary').after(rm,ed);box.append(d);
   });
   if(!box.children.length)box.innerHTML='<p class="m">لا يوجد طلاب للعرض.</p>';
 }
@@ -329,7 +344,7 @@ if(API){uid='v';db={
 }}
 pub=BASE;
 if(location.hash==='#admin'){admin=true;gate()}else visitor();
-addEventListener('hashchange',()=>{if(!key&&location.hash==='#admin'){admin=true;gate()}});
+addEventListener('hashchange',()=>{if(!key&&location.hash.startsWith('#r='))visitor();if(!key&&location.hash==='#admin'){admin=true;gate()}});
 </script>
 </body>
 </html>
