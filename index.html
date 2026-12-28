@@ -314,7 +314,7 @@ function list(openId){
     const f=ed.querySelectorAll('input'),[sv,del]=ed.querySelectorAll('button');f[0].value=s.name;f[1].value=s.phone;
     sv.onclick=()=>{if(!f[0].value.trim())return say('اكتب اسم الطالب.');s.name=f[0].value.trim();s.phone=f[1].value.trim();keep()};
     twice(del,async()=>{data.students=data.students.filter(a=>a!==s);if(await save()){home();say('تم حذف الطالب.')}});
-    d.append(x,ed);box.append(d);
+    d.append(x);d.querySelector('summary').after(ed);box.append(d);
   });
   if(!box.children.length)box.innerHTML='<p class="m">لا يوجد طلاب للعرض.</p>';
 }
