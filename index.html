@@ -309,7 +309,12 @@ function list(openId){
     yes.onclick=()=>{att[today]=true;keep()};nope.onclick=()=>{att[today]=false;keep()};
     addG.onclick=()=>{const t=inp[0].value.trim(),g=inp[1].value.trim();if(!t||!g)return say('اكتب اسم الاختبار والعلامة.');gr.push({t,v:g});keep()};
     saveN.onclick=()=>{s.note=x.querySelector('textarea').value;keep()};
-    d.append(x);box.append(d);
+    const ed=document.createElement('details');
+    ed.innerHTML='<summary>تعديل أو حذف الطالب</summary><input><input inputmode="tel"><button>حفظ التعديل</button><button class="bad">حذف الطالب نهائيًا</button><p class="m">الحذف يمسح دفعاته وحضوره أيضًا.</p>';
+    const f=ed.querySelectorAll('input'),[sv,del]=ed.querySelectorAll('button');f[0].value=s.name;f[1].value=s.phone;
+    sv.onclick=()=>{if(!f[0].value.trim())return say('اكتب اسم الطالب.');s.name=f[0].value.trim();s.phone=f[1].value.trim();keep()};
+    twice(del,async()=>{data.students=data.students.filter(a=>a!==s);if(await save()){home();say('تم حذف الطالب.')}});
+    d.append(x,ed);box.append(d);
   });
   if(!box.children.length)box.innerHTML='<p class="m">لا يوجد طلاب للعرض.</p>';
 }
